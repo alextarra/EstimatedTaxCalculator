@@ -154,6 +154,29 @@ it.describe("Estimated Tax Payment Calculator", () => {
   });
 
   it.describe("Quarterly breakdown", () => {
+    it("should fill and save the rounded employer maximum when earlier quarters have contributions", async ({ page }) => {
+      // Arrange
+      await page.goto(calculator);
+      await page.getByLabel("Include employer").check();
+      await profit(page).fill("11378.57");
+      const inputs = page.getByLabel("Employer 401(k)", { exact: true });
+      await inputs.first().fill("1550");
+      const panel = page.locator("#limit-1");
+      await expect(panel).toContainText("Max Contribution:$564.94");
+
+      // Act
+      await button(page, "Max").nth(1).click();
+
+      // Assert
+      await expect(inputs.nth(1)).toHaveValue("565");
+      await expect(inputs.first()).toHaveValue("1550");
+      await expect(panel).toContainText("Over limit by $0.06");
+      await expect(page.locator("#results-1")).toContainText("Less employer 401(k)-$2,115.00");
+      await page.reload();
+      await expect(inputs.nth(1)).toHaveValue("565");
+      await expect(button(page, "Max").nth(2)).toBeDisabled();
+    });
+
     it("should show the employer excess beside the input and both credits after payments", async ({ page }) => {
       // Arrange
       await page.goto(calculator);
@@ -168,7 +191,7 @@ it.describe("Estimated Tax Payment Calculator", () => {
       await page.getByLabel("State payment made").first().fill("137");
 
       // Assert
-      const employer = page.locator("#empr401k-0").locator("..");
+      const employer = page.locator("#limit-0");
       await expect(employer).toContainText("$591.60");
       await expect(employer).toContainText("Over limit by $8.40");
       const results = page.locator("#results-0");

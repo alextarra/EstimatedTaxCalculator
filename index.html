@@ -114,6 +114,7 @@
   .o-selectors__business { flex: 2 1 22rem; min-inline-size: 0; }
   .o-selectors__year { flex: 1 1 16rem; min-inline-size: 0; }
   .o-controls { display: flex; gap: var(--space-control); }
+  .o-controls input { min-inline-size: 0; }
   .o-controls select { min-inline-size: 0; min-block-size: var(--control-size); text-overflow: ellipsis; }
   .o-status { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-control); }
   .o-status__actions { display: flex; gap: var(--space-card); }
@@ -434,7 +435,8 @@
   function quarterInputs(i) {
     return QUARTER_INPUTS.map(({ key, label, toggle }) => `
       <div data-toggle="${toggle || ""}"><label for="${key}-${i}">${label}</label>
-        <input type="number" step="0.01" id="${key}-${i}" />
+        <div class="o-controls"><input type="number" step="0.01" id="${key}-${i}" />
+          ${key === "empr401k" ? `<button type="button" class="c-add" id="max-${i}">Max</button>` : ""}</div>
         ${key === "empr401k" ? `<div class="employer-info" id="limit-${i}" aria-live="polite"></div>` : ""}</div>`).join("");
   }
 
@@ -478,8 +480,6 @@
     });
   }
 
-  // ---- Calculation ---------------------------------------------------------
-
   // Self-employment tax on a cumulative net-profit amount, following the
   // 2026 Form 1040-ES "Self-Employment Tax and Deduction Worksheet".
   function seTaxFor(netProfit) {
@@ -518,7 +518,8 @@
       statePaid += q.statePaid;
       return {
         cumIncome, contrib, cumEmp, cumEmpr, maxEmployer, taxable, fedIncomeTax, fedOwed, stateOwed, priorIrs, priorState,
-        irsPaid, statePaid, fedRemaining: fedOwed - irsPaid, stateRemaining: stateOwed - statePaid,
+        maxContribution: maxEmployer - cumEmpr, irsPaid, statePaid,
+        fedRemaining: fedOwed - irsPaid, stateRemaining: stateOwed - statePaid,
         seTax: se.core, addlMedicare: se.addl, halfSe: se.half,
         fedDue: fedOwed - priorIrs, stateDue: stateOwed - priorState
       };
@@ -553,14 +554,22 @@
   }
 
   function employerInfo(r) {
-    const excess = r.cumEmpr - r.maxEmployer;
+    const excess = -r.maxContribution;
     return row("Maximum allowed (cumulative)", r.maxEmployer, false) +
       row("Contributed so far", r.cumEmpr, false) +
+      row("Max Contribution:", r.maxContribution, true) +
       (excess >= 0.005 ? `<p>Over limit by ${money(excess)}</p>` : "");
   }
 
   function renderResults(state, i, r) {
     const q = state.quarters[i];
+    const max = byId("max-" + i), amount = Math.round(r.maxContribution);
+    max.disabled = amount <= 0;
+    max.onclick = () => {
+      const input = byId("empr401k-" + i);
+      input.value = amount;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    };
     byId("limit-" + i).innerHTML = state.useEmployer ? employerInfo(r) : "";
     byId("results-" + i).innerHTML =
       `<div class="section-label">Taxable income · Cumulative through ${QUARTERS[i].name}</div>` +
@@ -585,7 +594,7 @@
       return '<div class="stat"><div class="k">' + k + '</div><div class="v ' + (cls || "") + '">' + v + '</div></div>';
     }
     function remCls(v) { return v > 0.5 ? "pos" : (v < -0.5 ? "credit" : ""); }
-    const over = s.cumEmpr - s.maxEmployer >= 0.005;
+    const over = s.maxContribution <= -0.005;
     return stat("Total net SE profit", money(s.cumIncome)) + stat("Total 401(k)", money(s.contrib)) +
       (state.useEmployer ? stat("Max employer 401(k)", money(s.maxEmployer), over ? "pos" : "") : "") +
       stat("Total taxable", money(s.taxable)) + stat("Self-employment tax", money(s.seTax)) +
