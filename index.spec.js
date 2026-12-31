@@ -153,6 +153,52 @@ it.describe("Estimated Tax Payment Calculator", () => {
     });
   });
 
+  it.describe("Quarterly breakdown", () => {
+    it("should show the employer excess beside the input and both credits after payments", async ({ page }) => {
+      // Arrange
+      await page.goto(calculator);
+      await page.getByLabel("Federal income-tax rate").fill("24");
+      await page.getByLabel("State income-tax rate").fill("5.3");
+      await page.getByLabel("Include employer").check();
+      await profit(page).fill("3182.85");
+
+      // Act
+      await page.getByLabel("Employer 401(k)", { exact: true }).first().fill("600");
+      await page.getByLabel("IRS payment made").first().fill("1107");
+      await page.getByLabel("State payment made").first().fill("137");
+
+      // Assert
+      const employer = page.locator("#empr401k-0").locator("..");
+      await expect(employer).toContainText("$591.60");
+      await expect(employer).toContainText("Over limit by $8.40");
+      const results = page.locator("#results-0");
+      await expect(results.getByText("Self-employment tax", { exact: true })).toHaveCount(1);
+      await expect(results.locator(".result-row")).toHaveText([
+        "Net SE profit$3,182.85", "Less ½ SE-tax deduction-$224.86", "Less employer 401(k)-$600.00",
+        "Taxable income$2,357.99", "Income tax$565.92", "Self-employment tax$449.72",
+        "Total owed (cumulative)$1,015.64", "Paid in prior quarters$0.00", "Recommended payment$1,016",
+        "Payment made this quarter$1,107.00", "Overpaid$91.36", "State tax owed (cumulative)$124.97",
+        "Paid in prior quarters$0.00", "Recommended payment$125", "Payment made this quarter$137.00", "Overpaid$12.03"
+      ]);
+    });
+
+    it("should separate deductions and apply each payment once when prior quarters have payments", async ({ page }) => {
+      // Arrange
+      await seedStorage(page, "estTaxCalc.v3", JSON.stringify(legacy));
+      await page.goto(calculator);
+      const results = page.locator("#results-1");
+
+      // Act
+      await page.getByLabel("IRS payment made").nth(1).fill("100");
+
+      // Assert
+      await expect(results).toContainText("Less employee 401(k)-$1,900.00");
+      await expect(results).toContainText("Less employer 401(k)-$737.00");
+      await expect(results).toContainText("Paid in prior quarters$3,200.00");
+      await expect(results).toContainText("Remaining balance$3,753.72");
+    });
+  });
+
   it.describe("HTML report", () => {
     it("should download every year of just the selected business without changing the open year", async ({ page }, testInfo) => {
       // Arrange

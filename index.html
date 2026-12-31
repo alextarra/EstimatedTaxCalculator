@@ -92,7 +92,11 @@
   .result-row.strong { font-weight: 600; }
   .result-row .lbl { color: var(--muted); }
   .result-row .val { font-variant-numeric: tabular-nums; }
-  .val.due { font-weight: 700; }
+  .result-row { gap: var(--space-control); }
+  .result-row.strong .lbl { color: var(--text); }
+  .balance { border-block-start: 1px solid var(--border); padding-block-start: var(--space-control); }
+  .employer-info { padding: var(--space-control); background: var(--panel-2); border-radius: 8px; }
+  .employer-info p { margin: 0; font-size: .9rem; color: var(--warn); }
   .val.pos { color: var(--warn); }
   .val.credit { color: var(--good); }
   .section-label { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin: 10px 0 2px; }
@@ -430,7 +434,8 @@
   function quarterInputs(i) {
     return QUARTER_INPUTS.map(({ key, label, toggle }) => `
       <div data-toggle="${toggle || ""}"><label for="${key}-${i}">${label}</label>
-        <input type="number" step="0.01" id="${key}-${i}" /></div>`).join("");
+        <input type="number" step="0.01" id="${key}-${i}" />
+        ${key === "empr401k" ? `<div class="employer-info" id="limit-${i}" aria-live="polite"></div>` : ""}</div>`).join("");
   }
 
   function buildQuarters() {
@@ -512,14 +517,13 @@
       irsPaid += q.irsPaid;
       statePaid += q.statePaid;
       return {
-        cumIncome, contrib, cumEmpr, maxEmployer, taxable, fedIncomeTax, fedOwed, stateOwed, priorIrs, priorState,
+        cumIncome, contrib, cumEmp, cumEmpr, maxEmployer, taxable, fedIncomeTax, fedOwed, stateOwed, priorIrs, priorState,
+        irsPaid, statePaid, fedRemaining: fedOwed - irsPaid, stateRemaining: stateOwed - statePaid,
         seTax: se.core, addlMedicare: se.addl, halfSe: se.half,
         fedDue: fedOwed - priorIrs, stateDue: stateOwed - priorState
       };
     });
-    const last = quarters[quarters.length - 1];
-    return { quarters, totals: { ...last, irsPaid, statePaid,
-      fedRemaining: last.fedOwed - irsPaid, stateRemaining: last.stateOwed - statePaid } };
+    return { quarters, totals: quarters[quarters.length - 1] };
   }
 
   function recalc(state) {
@@ -532,53 +536,48 @@
     return amount < -0.5 ? money0(Math.abs(amount)) + " overpaid" : money0(amount);
   }
 
-  function dueRow(label, value) {
-    var cls = value > 0.5 ? "pos" : (value < -0.5 ? "credit" : "");
-    return '<div class="result-row"><span class="lbl">' + label + '</span>' +
-      '<span class="val due ' + cls + '">' + payment(value) + '</span></div>';
-  }
-
   function row(label, value, strong) {
-    return '<div class="result-row' + (strong ? ' strong' : '') + '">' +
-      '<span class="lbl">' + label + '</span>' +
-      '<span class="val">' + money(value) + '</span></div>';
+    return `<div class="result-row${strong ? " strong" : ""}"><span class="lbl">${label}</span>` +
+      `<span class="val">${money(value)}</span></div>`;
   }
 
-  // Cumulative max allowed employer contribution; flags an over-contribution.
-  function employerRow(r) {
-    var over = r.cumEmpr > r.maxEmployer + 0.5;
-    var cls = over ? "pos" : "";
-    var note = over ? " — over limit" : "";
-    return '<div class="section-label">Employer 401(k)</div>' +
-      '<div class="result-row"><span class="lbl">Max allowed (cumulative)</span>' +
-      '<span class="val ' + cls + '">' + money(r.maxEmployer) + '</span></div>' +
-      '<div class="result-row"><span class="lbl">Contributed so far</span>' +
-      '<span class="val ' + cls + '">' + money(r.cumEmpr) + note + '</span></div>';
+  function paymentRows(prior, recommended, paid, remaining) {
+    const credit = remaining <= -0.005;
+    const label = credit ? "Overpaid" : "Remaining balance";
+    const color = credit ? "credit" : remaining >= 0.005 ? "pos" : "";
+    return row("Paid in prior quarters", prior, false) +
+      `<div class="result-row"><span class="lbl">Recommended payment</span><span>${payment(recommended)}</span></div>` +
+      row("Payment made this quarter", paid, false) +
+      `<div class="result-row strong balance"><span class="lbl">${label}</span>` +
+      `<span class="val ${color}">${money(Math.abs(remaining))}</span></div>`;
+  }
+
+  function employerInfo(r) {
+    const excess = r.cumEmpr - r.maxEmployer;
+    return row("Maximum allowed (cumulative)", r.maxEmployer, false) +
+      row("Contributed so far", r.cumEmpr, false) +
+      (excess >= 0.005 ? `<p>Over limit by ${money(excess)}</p>` : "");
   }
 
   function renderResults(state, i, r) {
-    var el = byId("results-" + i);
-    var contribLine = (state.useEmployee || state.useEmployer)
-      ? row("Less 401(k) contributions", -r.contrib) : "";
-    el.innerHTML =
-      '<div class="section-label" style="margin-top:0">Cumulative through ' + QUARTERS[i].name + '</div>' +
-      row("Net SE profit", r.cumIncome) +
-      row("Self-employment tax", r.seTax) +
-      row("Less ½ SE-tax deduction", -r.halfSe) +
-      contribLine +
+    const q = state.quarters[i];
+    byId("limit-" + i).innerHTML = state.useEmployer ? employerInfo(r) : "";
+    byId("results-" + i).innerHTML =
+      `<div class="section-label">Taxable income · Cumulative through ${QUARTERS[i].name}</div>` +
+      row("Net SE profit", r.cumIncome, false) +
+      row("Less ½ SE-tax deduction", -r.halfSe, false) +
+      (state.useEmployee ? row("Less employee 401(k)", -r.cumEmp, false) : "") +
+      (state.useEmployer ? row("Less employer 401(k)", -r.cumEmpr, false) : "") +
       row("Taxable income", r.taxable, true) +
-      (state.useEmployer ? employerRow(r) : "") +
-      '<div class="section-label">Federal (income tax + SE tax)</div>' +
-      row("Income tax", r.fedIncomeTax) +
-      row("Self-employment tax", r.seTax) +
-      (r.addlMedicare > 0.004 ? row("Additional Medicare tax", r.addlMedicare) : "") +
+      '<div class="section-label">Federal</div>' +
+      row("Income tax", r.fedIncomeTax, false) +
+      row("Self-employment tax", r.seTax, false) +
+      (r.addlMedicare > 0.004 ? row("Additional Medicare tax", r.addlMedicare, false) : "") +
       row("Total owed (cumulative)", r.fedOwed, true) +
-      row("Paid in prior quarters", r.priorIrs) +
-      dueRow("Recommended payment", r.fedDue) +
+      paymentRows(r.priorIrs, r.fedDue, q.irsPaid, r.fedRemaining) +
       '<div class="section-label">State</div>' +
-      row("Tax owed (cumulative)", r.stateOwed) +
-      row("Paid in prior quarters", r.priorState) +
-      dueRow("Recommended payment", r.stateDue);
+      row("State tax owed (cumulative)", r.stateOwed, true) +
+      paymentRows(r.priorState, r.stateDue, q.statePaid, r.stateRemaining);
   }
 
   function summaryHtml(state, s) {
@@ -586,7 +585,7 @@
       return '<div class="stat"><div class="k">' + k + '</div><div class="v ' + (cls || "") + '">' + v + '</div></div>';
     }
     function remCls(v) { return v > 0.5 ? "pos" : (v < -0.5 ? "credit" : ""); }
-    const over = s.cumEmpr > s.maxEmployer + 0.5;
+    const over = s.cumEmpr - s.maxEmployer >= 0.005;
     return stat("Total net SE profit", money(s.cumIncome)) + stat("Total 401(k)", money(s.contrib)) +
       (state.useEmployer ? stat("Max employer 401(k)", money(s.maxEmployer), over ? "pos" : "") : "") +
       stat("Total taxable", money(s.taxable)) + stat("Self-employment tax", money(s.seTax)) +
