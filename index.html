@@ -16,6 +16,13 @@
     --good: #4ade80;
     --warn: #fbbf24;
     --bad: #f87171;
+    --space-control: 0.5rem;
+    --space-group: 1rem;
+    --space-card: 1.25rem;
+    --control-size: 2.5rem;
+    --dialog-width: 25rem;
+    --backdrop: rgb(2 6 23 / 72%);
+    --color-focus-ring: var(--accent);
   }
   * { box-sizing: border-box; }
   body {
@@ -48,8 +55,8 @@
     grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
     gap: 16px;
   }
-  label { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 4px; }
-  input[type="number"], select {
+  label:not([hidden]) { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 4px; }
+  input[type="number"], input[type="text"], select {
     width: 100%;
     background: var(--panel-2);
     border: 1px solid var(--border);
@@ -58,7 +65,7 @@
     padding: 8px 10px;
     font-size: 0.95rem;
   }
-  input[type="number"]:focus, select:focus { outline: 2px solid var(--accent); border-color: transparent; }
+  :focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
   .checks { display: flex; gap: 24px; flex-wrap: wrap; margin-top: 14px; }
   .check { display: flex; align-items: center; gap: 8px; }
   .check input { width: 18px; height: 18px; accent-color: var(--accent); }
@@ -71,7 +78,7 @@
   }
   @media (max-width: 720px) { .quarter { grid-template-columns: 1fr; } }
   .quarter .inputs { display: flex; flex-direction: column; gap: 12px; }
-  .quarter-head { display: flex; justify-content: space-between; align-items: baseline; }
+  .quarter-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; }
   .quarter-head .due-date { color: var(--muted); font-size: 0.78rem; }
 
   .results {
@@ -98,7 +105,24 @@
   .stat .k { font-size: 0.75rem; color: var(--muted); }
   .stat .v { font-size: 1.25rem; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 2px; }
 
-  .toolbar { display: flex; gap: 10px; margin-bottom: 16px; align-items: center; }
+  .o-selectors { display: flex; flex-wrap: wrap; gap: var(--space-group) var(--space-card); }
+  .o-selectors__business { flex: 2 1 22rem; min-inline-size: 0; }
+  .o-selectors__year { flex: 1 1 16rem; min-inline-size: 0; }
+  .o-controls { display: flex; gap: var(--space-control); }
+  .o-controls select { min-inline-size: 0; min-block-size: var(--control-size); text-overflow: ellipsis; }
+  .o-status { display: flex; align-items: center; justify-content: space-between; gap: var(--space-control); }
+  .o-status button { background: none; border: none; padding: 0; white-space: nowrap; }
+  .o-status button:hover { text-decoration: underline; }
+  .c-delete { display: grid; place-items: center; padding: 0; min-inline-size: var(--control-size); }
+  .c-delete:hover:enabled { color: var(--bad); border-color: var(--bad); }
+  .c-add { color: var(--accent); white-space: nowrap; }
+  .c-dialog { inline-size: var(--dialog-width); color: var(--text); margin: auto; }
+  .c-dialog, .card h2 { overflow-wrap: anywhere; }
+  .c-dialog::backdrop { background: var(--backdrop); }
+  .c-dialog__actions { display: flex; justify-content: end; gap: var(--space-control); padding-block-start: var(--space-card); }
+  .c-dialog__confirm { background: var(--accent); color: var(--bg); font-weight: 600; }
+  .c-dialog__confirm--danger { background: var(--bad); }
+  .is-warning { color: var(--warn); }
   button {
     background: var(--panel-2);
     color: var(--text);
@@ -108,7 +132,8 @@
     font-size: 0.85rem;
     cursor: pointer;
   }
-  button:hover { border-color: var(--accent); }
+  button:hover:enabled { border-color: var(--accent); }
+  button:disabled, select:disabled { opacity: 0.5; cursor: default; }
   .hint { color: var(--muted); font-size: 0.8rem; margin-top: 8px; }
   .hidden { display: none !important; }
 </style>
@@ -120,46 +145,93 @@
 </header>
 
 <main>
-  <div class="toolbar">
-    <button id="resetBtn" type="button">Reset all</button>
-    <span class="hint" style="margin:0">Data is saved automatically in this browser.</span>
+  <section class="card" aria-label="Business and tax year">
+    <svg class="hidden" aria-hidden="true">
+      <symbol id="trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+        <path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/>
+      </symbol>
+    </svg>
+    <div class="o-selectors">
+      <div class="o-selectors__business">
+        <label for="business">Business</label>
+        <div class="o-controls">
+          <select id="business"></select>
+          <button type="button" id="addBusiness" class="c-add" aria-label="Add business">+ Add</button>
+          <button type="button" id="deleteBusiness" class="c-delete" aria-label="Delete business" title="Delete business">
+            <svg width="18" height="18" aria-hidden="true"><use href="#trash"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="o-selectors__year">
+        <label for="year">Tax year</label>
+        <div class="o-controls">
+          <select id="year"></select>
+          <button type="button" id="addYear" class="c-add" aria-label="Add year">+ Add</button>
+          <button type="button" id="deleteYear" class="c-delete" aria-label="Delete year" title="Delete year">
+            <svg width="18" height="18" aria-hidden="true"><use href="#trash"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+    <div class="o-status hint">
+      <span id="saveStatus" role="status">Autosaved in this browser.</span>
+      <button id="resetBtn" type="button">Reset year</button>
+    </div>
+    <p id="emptyMessage" hidden></p>
+  </section>
+
+  <dialog class="card c-dialog" id="actionDialog" aria-labelledby="actionTitle" aria-describedby="actionMessage">
+    <form id="actionForm">
+      <h2 id="actionTitle"></h2>
+      <p id="actionMessage"></p>
+      <label id="actionLabel" for="actionValue"></label>
+      <input id="actionValue" type="text" autocomplete="off" required />
+      <div class="c-dialog__actions">
+        <button type="button" id="cancelAction">Cancel</button>
+        <button type="submit" id="confirmAction" class="c-dialog__confirm"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="calculator">
+    <section class="card">
+      <h2>Settings</h2>
+      <div class="settings-grid">
+        <div>
+          <label for="fedRate">Federal income-tax rate (%)</label>
+          <input type="number" id="fedRate" min="0" max="100" step="0.1" />
+        </div>
+        <div>
+          <label for="stateRate">State income-tax rate (%)</label>
+          <input type="number" id="stateRate" min="0" max="100" step="0.1" />
+        </div>
+        <div class="empr-cell">
+          <label for="soloLimit">Solo 401(k) total limit ($/yr)</label>
+          <input type="number" id="soloLimit" min="0" step="500" aria-describedby="limitNote" />
+          <span id="limitNote" class="hint"></span>
+        </div>
+      </div>
+      <div class="checks">
+        <div class="check">
+          <input type="checkbox" id="useEmployee" />
+          <label for="useEmployee">Include employee Solo 401(k) contributions</label>
+        </div>
+        <div class="check">
+          <input type="checkbox" id="useEmployer" />
+          <label for="useEmployer">Include employer Solo 401(k) contributions</label>
+        </div>
+      </div>
+      <p class="hint">Self-employment tax is a flat 15.3% (12.4% Social Security + 2.9% Medicare) on
+        92.35% of net profit, with no wage-base cap. Half of it is deducted before income tax.</p>
+    </section>
+
+    <div id="quarters"></div>
+
+    <section class="card">
+      <h2 id="summaryHeading">Year summary</h2>
+      <div class="summary-grid" id="summary"></div>
+    </section>
   </div>
-
-  <section class="card">
-    <h2>Settings</h2>
-    <div class="settings-grid">
-      <div>
-        <label for="fedRate">Federal income-tax rate (%)</label>
-        <input type="number" id="fedRate" min="0" max="100" step="0.1" />
-      </div>
-      <div>
-        <label for="stateRate">State income-tax rate (%)</label>
-        <input type="number" id="stateRate" min="0" max="100" step="0.1" />
-      </div>
-      <div class="empr-cell">
-        <label for="soloLimit">Solo 401(k) total limit ($/yr)</label>
-        <input type="number" id="soloLimit" min="0" step="500" />
-      </div>
-    </div>
-    <div class="checks">
-      <div class="check">
-        <input type="checkbox" id="useEmployee" />
-        <label for="useEmployee">Include employee Solo 401(k) contributions</label>
-      </div>
-      <div class="check">
-        <input type="checkbox" id="useEmployer" />
-        <label for="useEmployer">Include employer Solo 401(k) contributions</label>
-      </div>
-    </div>
-    <p class="hint" id="seNote"></p>
-  </section>
-
-  <div id="quarters"></div>
-
-  <section class="card">
-    <h2>Year summary</h2>
-    <div class="summary-grid" id="summary"></div>
-  </section>
 
   <p class="hint">
     Self-employment tax is a flat 15.3% (12.4% Social Security + 2.9% Medicare) on 92.35% of cumulative net profit,
@@ -175,7 +247,12 @@
 (function () {
   "use strict";
 
-  var STORAGE_KEY = "estTaxCalc.v3";
+  const STORAGE_KEY = "estTaxCalc.v4";
+  const LEGACY_KEY = "estTaxCalc.v3";
+  const LEGACY_YEAR = "2026";
+  const CURRENT_YEAR = String(new Date().getFullYear());
+  const YEAR_PATTERN = /^[1-9][0-9]{3}$/;
+  const byId = id => document.getElementById(id);
 
   var QUARTERS = [
     { name: "Q1", period: "Jan 1 – Mar 31", due: "Payment due ~Apr 15" },
@@ -184,7 +261,9 @@
     { name: "Q4", period: "Sep 1 – Dec 31", due: "Payment due ~Jan 15" }
   ];
 
-  var FIELDS = ["income", "emp401k", "empr401k", "irsPaid", "statePaid"];
+  const FIELDS = ["income", "emp401k", "empr401k", "irsPaid", "statePaid"];
+  const SETTINGS = ["fedRate", "stateRate", "soloLimit"];
+  const TOGGLES = ["useEmployee", "useEmployer"];
 
   // Self-employment tax constants (flat 15.3% on 92.35% of net profit, uncapped)
   var SE_FACTOR = 0.9235;
@@ -202,38 +281,96 @@
       soloLimit: 72000,   // 2026 §415(c) overall Solo 401(k) limit — update for your tax year
       useEmployee: false,
       useEmployer: false,
-      quarters: QUARTERS.map(function () {
-        return { income: 0, emp401k: 0, empr401k: 0, irsPaid: 0, statePaid: 0 };
-      })
+      quarters: QUARTERS.map(() => Object.fromEntries(FIELDS.map(key => [key, 0])))
     };
   }
 
-  function loadState() {
+  function newBusiness(name, year, values) {
+    return { name, year, years: { [year]: values } };
+  }
+
+  // The original calculator had no year field. Its storage key remains a read-only backup.
+  function initialBook(legacy) {
+    const business = legacy === null
+      ? newBusiness("Default", CURRENT_YEAR, defaultState())
+      : newBusiness("Default", LEGACY_YEAR, readLegacyValues(JSON.parse(legacy)));
+    return { selected: business.name, businesses: [business] };
+  }
+
+  function readLegacyValues(data) {
+    if (!Array.isArray(data.quarters)) throw new Error("Missing quarterly data");
+    const base = defaultState();
+    return {
+      ...Object.fromEntries(SETTINGS.map(key => [key, num(data[key], base[key])])),
+      ...Object.fromEntries(TOGGLES.map(key => [key, !!data[key]])),
+      quarters: base.quarters.map((_, i) =>
+        Object.fromEntries(FIELDS.map(key => [key, num(data.quarters[i]?.[key], 0)])))
+    };
+  }
+
+  function validValues(data) {
+    return SETTINGS.every(key => Number.isFinite(data[key])) &&
+      TOGGLES.every(key => typeof data[key] === "boolean") &&
+      Array.isArray(data.quarters) && data.quarters.length === QUARTERS.length &&
+      data.quarters.every(q => FIELDS.every(key => Number.isFinite(q[key])));
+  }
+
+  function readBusiness({ name, year, years }) {
+    if (typeof name !== "string" || !name.trim()) throw new Error("Invalid business");
+    if (typeof years !== "object" || Array.isArray(years)) throw new Error("Invalid years");
+    const entries = Object.entries(years);
+    if (!entries.every(([key, data]) => YEAR_PATTERN.test(key) && validValues(data))) throw new Error("Invalid year");
+    if (entries.length ? !entries.some(([key]) => key === year) : year !== null) throw new Error("Missing year");
+    return { name, year, years };
+  }
+
+  function readBook(data) {
+    const businesses = data.businesses.map(readBusiness);
+    const names = businesses.map(b => b.name);
+    if (new Set(names.map(name => name.toLowerCase())).size !== names.length) throw new Error("Duplicate business");
+    if (names.length ? !names.includes(data.selected) : data.selected !== null) throw new Error("Missing business");
+    return { selected: data.selected, businesses };
+  }
+
+  // Only write over the exact version we successfully read or saved in this tab.
+  let lastSaved;
+  const saveStatus = byId("saveStatus");
+  const savedMessage = saveStatus.textContent;
+
+  function warnUnsaved(reason) {
+    saveStatus.textContent = reason + " Changes are not saved.";
+    saveStatus.classList.add("is-warning");
+  }
+
+  function loadBook() {
     try {
-      var raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return defaultState();
-      var parsed = JSON.parse(raw);
-      var base = defaultState();
-      base.fedRate = num(parsed.fedRate, base.fedRate);
-      base.stateRate = num(parsed.stateRate, base.stateRate);
-      base.soloLimit = num(parsed.soloLimit, base.soloLimit);
-      base.useEmployee = !!parsed.useEmployee;
-      base.useEmployer = !!parsed.useEmployer;
-      if (Array.isArray(parsed.quarters)) {
-        parsed.quarters.forEach(function (q, i) {
-          if (i < 4 && q) {
-            FIELDS.forEach(function (f) { base.quarters[i][f] = num(q[f], 0); });
-          }
-        });
-      }
-      return base;
-    } catch (e) {
-      return defaultState();
+      const raw = localStorage.getItem(STORAGE_KEY);
+      const loaded = raw === null ? initialBook(localStorage.getItem(LEGACY_KEY)) : readBook(JSON.parse(raw));
+      lastSaved = raw;
+      return loaded;
+    } catch {
+      warnUnsaved("Could not load saved data. Check browser storage and reload.");
+      return initialBook(null);
     }
   }
 
-  function saveState() {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+  function saveBook() {
+    if (lastSaved === undefined) return;
+    try {
+      if (localStorage.getItem(STORAGE_KEY) !== lastSaved) {
+        warnUnsaved("Saved data changed in another tab. Copy any edits before reloading.");
+        return;
+      }
+      const raw = JSON.stringify(book);
+      localStorage.setItem(STORAGE_KEY, raw);
+      lastSaved = raw;
+      if (saveStatus.classList.contains("is-warning")) {
+        saveStatus.classList.remove("is-warning");
+        saveStatus.textContent = savedMessage;
+      }
+    } catch {
+      warnUnsaved("Check available browser storage.");
+    }
   }
 
   function num(v, fallback) {
@@ -256,12 +393,30 @@
     });
   }
 
-  var state = loadState();
+  let book = loadBook();
+  const activeBusiness = () => book.businesses.find(b => b.name === book.selected);
+
+  function withBusiness(changes) {
+    return { ...book, businesses: book.businesses.map(b => b.name === book.selected ? { ...b, ...changes } : b) };
+  }
+
+  function withYear(year, values) {
+    return withBusiness({ year, years: { ...activeBusiness().years, [year]: values } });
+  }
+
+  function editValues(changes) {
+    const { year, years } = activeBusiness();
+    const state = { ...years[year], ...changes };
+    book = withYear(year, state);
+    saveBook();
+    if (TOGGLES.some(key => key in changes)) applyToggles(state);
+    recalc(state);
+  }
 
   // ---- Rendering -----------------------------------------------------------
 
   function buildQuarters() {
-    var container = document.getElementById("quarters");
+    var container = byId("quarters");
     container.innerHTML = "";
     QUARTERS.forEach(function (meta, i) {
       var card = document.createElement("section");
@@ -269,7 +424,7 @@
       card.innerHTML =
         '<div class="quarter-head">' +
           '<h2>' + meta.name + ' &middot; <span style="color:var(--muted);font-weight:400">' + meta.period + '</span></h2>' +
-          '<span class="due-date">' + meta.due + '</span>' +
+          '<span class="due-date" id="due-' + i + '"></span>' +
         '</div>' +
         '<div class="quarter">' +
           '<div>' +
@@ -287,13 +442,13 @@
       container.appendChild(card);
     });
 
-    QUARTERS.forEach(function (meta, i) {
-      FIELDS.forEach(function (f) {
-        var el = document.getElementById(f + "-" + i);
-        el.addEventListener("input", function () {
-          state.quarters[i][f] = num(el.value, 0);
-          recalc();
-          saveState();
+    QUARTERS.forEach((meta, i) => {
+      FIELDS.forEach(key => {
+        const input = byId(key + "-" + i);
+        input.addEventListener("input", () => {
+          const { year, years } = activeBusiness();
+          const quarters = years[year].quarters.map((q, j) => j === i ? { ...q, [key]: num(input.value, 0) } : q);
+          editValues({ quarters });
         });
       });
     });
@@ -307,29 +462,24 @@
     '</div>';
   }
 
-  function syncInputsFromState() {
-    document.getElementById("fedRate").value = state.fedRate;
-    document.getElementById("stateRate").value = state.stateRate;
-    document.getElementById("soloLimit").value = state.soloLimit;
-    document.getElementById("useEmployee").checked = state.useEmployee;
-    document.getElementById("useEmployer").checked = state.useEmployer;
+  function syncInputsFromState(state, year) {
+    SETTINGS.forEach(key => { byId(key).value = state[key]; });
+    TOGGLES.forEach(key => { byId(key).checked = state[key]; });
+    byId("limitNote").textContent = "Check the annual limit for " + year + ".";
     state.quarters.forEach(function (q, i) {
-      FIELDS.forEach(function (f) {
-        document.getElementById(f + "-" + i).value = q[f];
-      });
+      const dueYear = i === QUARTERS.length - 1 ? Number(year) + 1 : year;
+      byId("due-" + i).textContent = QUARTERS[i].due + ", " + dueYear;
+      FIELDS.forEach(key => { byId(key + "-" + i).value = q[key]; });
     });
   }
 
-  function applyToggles() {
+  function applyToggles(state) {
     document.querySelectorAll(".emp-cell").forEach(function (el) {
       el.classList.toggle("hidden", !state.useEmployee);
     });
     document.querySelectorAll(".empr-cell").forEach(function (el) {
       el.classList.toggle("hidden", !state.useEmployer);
     });
-    document.getElementById("seNote").textContent =
-      "Self-employment tax is a flat 15.3% (12.4% Social Security + 2.9% Medicare) on " +
-      "92.35% of net profit, with no wage-base cap. Half of it is deducted before income tax.";
   }
 
   // ---- Calculation ---------------------------------------------------------
@@ -350,7 +500,7 @@
     return { core: core, ss: ss, medicare: medicare, addl: 0, half: half, base: base };
   }
 
-  function recalc() {
+  function recalc(state) {
     var fedRate = state.fedRate / 100;
     var stateRate = state.stateRate / 100;
 
@@ -388,7 +538,7 @@
       var fedDue = fedOwed - priorIrs;
       var stateDue = stateOwed - priorState;
 
-      renderResults(i, {
+      renderResults(state, i, {
         cumIncome: cumIncome,
         contrib: contrib,
         cumEmpr: cumEmpr,
@@ -414,7 +564,7 @@
                contrib: contrib, cumEmpr: cumEmpr, maxEmployer: maxEmployer };
     });
 
-    renderSummary({
+    renderSummary(state, {
       cumIncome: cumIncome,
       totalContrib: last.contrib,
       totalTaxable: last.taxable,
@@ -455,8 +605,8 @@
       '<span class="val ' + cls + '">' + money(r.cumEmpr) + note + '</span></div>';
   }
 
-  function renderResults(i, r) {
-    var el = document.getElementById("results-" + i);
+  function renderResults(state, i, r) {
+    var el = byId("results-" + i);
     var contribLine = (state.useEmployee || state.useEmployer)
       ? row("Less 401(k) contributions", -r.contrib) : "";
     el.innerHTML =
@@ -480,8 +630,8 @@
       dueRow("Recommended payment", r.stateDue);
   }
 
-  function renderSummary(s) {
-    var el = document.getElementById("summary");
+  function renderSummary(state, s) {
+    var el = byId("summary");
     var fedRemaining = s.totalFedOwed - s.totalIrsPaid;
     var stateRemaining = s.totalStateOwed - s.totalStatePaid;
     function stat(k, v, cls) {
@@ -510,37 +660,131 @@
       stat("State remaining", remVal(stateRemaining), remCls(stateRemaining));
   }
 
-  // ---- Wiring --------------------------------------------------------------
+  // ---- Business and year selection ----------------------------------------
 
+  function fillSelect(select, choices, selected, emptyLabel) {
+    const options = choices.length ? choices.map(value => new Option(value, value)) : [new Option(emptyLabel, "")];
+    select.replaceChildren(...options);
+    select.value = selected || "";
+    select.disabled = !choices.length;
+  }
+
+  function renderSelection() {
+    const business = activeBusiness();
+    const years = Object.keys(business?.years || {}).sort().reverse();
+    fillSelect(byId("business"), book.businesses.map(b => b.name), book.selected, "No businesses");
+    fillSelect(byId("year"), years, business?.year, "No years");
+    byId("addYear").disabled = byId("deleteBusiness").disabled = !business;
+    byId("deleteYear").disabled = byId("resetBtn").disabled = !years.length;
+    byId("calculator").hidden = !years.length;
+    byId("emptyMessage").hidden = !!years.length;
+    if (!years.length) {
+      byId("emptyMessage").textContent = business ? "Add a tax year to start calculating." : "Add a business to start calculating.";
+      return;
+    }
+    const state = business.years[business.year];
+    byId("summaryHeading").textContent = "Year summary · " + business.name + " · " + business.year;
+    syncInputsFromState(state, business.year);
+    applyToggles(state);
+    recalc(state);
+  }
+
+  function switchTo(next) {
+    book = next;
+    saveBook();
+    renderSelection();
+  }
+
+  const dialog = byId("actionDialog");
+  const input = byId("actionValue");
+  byId("cancelAction").onclick = () => dialog.close();
+  input.oninput = () => input.setCustomValidity("");
+
+  function showAction(title, message, field, apply) {
+    byId("actionTitle").textContent = byId("confirmAction").textContent = title;
+    byId("actionMessage").textContent = message;
+    byId("confirmAction").classList.toggle("c-dialog__confirm--danger", !field);
+    byId("actionLabel").hidden = input.hidden = input.disabled = !field;
+    if (field) {
+      byId("actionLabel").textContent = field.label;
+      input.value = field.value;
+      input.inputMode = field.mode;
+      input.setCustomValidity("");
+    }
+    byId("actionForm").onsubmit = event => {
+      event.preventDefault();
+      const value = input.value.trim();
+      const error = field && field.validate(value);
+      if (error) {
+        input.setCustomValidity(error);
+        input.reportValidity();
+        return;
+      }
+      dialog.close();
+      switchTo(apply(value));
+    };
+    dialog.showModal();
+    if (field) input.select();
+  }
+
+  function validateName(name) {
+    if (!name || name.length > 100) return "Enter a business name of 1 to 100 characters.";
+    const duplicate = book.businesses.some(b => b.name.toLowerCase() === name.toLowerCase());
+    return duplicate ? "This business already exists." : "";
+  }
+
+  function validateYear(year) {
+    if (!YEAR_PATTERN.test(year)) return "Enter a four-digit year.";
+    return activeBusiness().years[year] ? "This business already has that year." : "";
+  }
+
+  byId("business").onchange = event => switchTo({ ...book, selected: event.target.value });
+  byId("year").onchange = event => switchTo(withBusiness({ year: event.target.value }));
+  byId("addBusiness").onclick = () => {
+    const year = activeBusiness()?.year || CURRENT_YEAR;
+    const field = { label: "Business name", value: "", mode: "text", validate: validateName };
+    showAction("Add business", "Start with blank entries for " + year + ".", field, name => ({
+      selected: name, businesses: [...book.businesses, newBusiness(name, year, defaultState())]
+    }));
+  };
+  byId("addYear").onclick = () => {
+    const { name, years } = activeBusiness();
+    const latest = Object.keys(years).sort().pop();
+    const next = latest ? String(Number(latest) + 1) : CURRENT_YEAR;
+    const field = { label: "Tax year", value: YEAR_PATTERN.test(next) ? next : "", mode: "numeric", validate: validateYear };
+    showAction("Add year", "Start a new tax year for “" + name + "”.", field, year => withYear(year, defaultState()));
+  };
+  byId("deleteBusiness").onclick = () => {
+    const message = "Delete “" + book.selected + "” and all its tax years from the calculator? This cannot be undone.";
+    showAction("Delete business", message, null, () => {
+      const businesses = book.businesses.filter(b => b.name !== book.selected);
+      return { businesses, selected: businesses[0]?.name || null };
+    });
+  };
+  byId("deleteYear").onclick = () => {
+    const { name, year, years } = activeBusiness();
+    const message = "Delete " + year + " for “" + name + "” from the calculator? This cannot be undone.";
+    showAction("Delete year", message, null, () => {
+      const { [year]: removed, ...remaining } = years;
+      return withBusiness({ years: remaining, year: Object.keys(remaining).sort().pop() || null });
+    });
+  };
+  byId("resetBtn").onclick = () => {
+    const { name, year } = activeBusiness();
+    const message = "Clear all entries and restore default settings for “" + name + "” in " + year + "?";
+    showAction("Reset year", message, null, () => withYear(year, defaultState()));
+  };
+
+  SETTINGS.forEach(key => {
+    byId(key).oninput = event => editValues({ [key]: num(event.target.value, 0) });
+  });
+  TOGGLES.forEach(key => {
+    byId(key).onchange = event => editValues({ [key]: event.target.checked });
+  });
+
+  if (lastSaved === null) saveBook();
   buildQuarters();
-  syncInputsFromState();
-
-  document.getElementById("fedRate").addEventListener("input", function () {
-    state.fedRate = num(this.value, 0); recalc(); saveState();
-  });
-  document.getElementById("stateRate").addEventListener("input", function () {
-    state.stateRate = num(this.value, 0); recalc(); saveState();
-  });
-  document.getElementById("soloLimit").addEventListener("input", function () {
-    state.soloLimit = num(this.value, 0); recalc(); saveState();
-  });
-  document.getElementById("useEmployee").addEventListener("change", function () {
-    state.useEmployee = this.checked; applyToggles(); recalc(); saveState();
-  });
-  document.getElementById("useEmployer").addEventListener("change", function () {
-    state.useEmployer = this.checked; applyToggles(); recalc(); saveState();
-  });
-  document.getElementById("resetBtn").addEventListener("click", function () {
-    if (!confirm("Clear all entries and reset to defaults?")) return;
-    state = defaultState();
-    syncInputsFromState();
-    applyToggles();
-    recalc();
-    saveState();
-  });
-
-  applyToggles();
-  recalc();
+  renderSelection();
 })();
 </script>
 </body>
