@@ -68,6 +68,18 @@ deletions. Clearing browser data removes both copies.
   The trash button beside **Tax year** deletes just that year. The one beside
   **Business** deletes that business and all its years. Each requires confirmation.
 
+## Export a business report
+
+Select a business and click **Export all years (HTML)**. The downloaded file
+opens offline and includes only that business, with an annual overview and
+quarterly details for every saved year, oldest first. Contributions marked
+**Off** are excluded from the figures. Exporting leaves your entries and
+current selection unchanged.
+
+To save a PDF, open the downloaded report in your browser and choose **Print**
+then **Save as PDF**. The print layout starts each subsequent year on a new page.
+Keep the downloaded file private since it contains your financial information.
+
 ## Browser tests
 
 The app runs without dependencies. To run the optional Playwright tests with

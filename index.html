@@ -79,6 +79,7 @@
   @media (max-width: 720px) { .quarter { grid-template-columns: 1fr; } }
   .quarter .inputs { display: flex; flex-direction: column; gap: 12px; }
   .quarter-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; }
+  .quarter-head h2 span { color: var(--muted); font-weight: 400; }
   .quarter-head .due-date { color: var(--muted); font-size: 0.78rem; }
 
   .results {
@@ -110,9 +111,10 @@
   .o-selectors__year { flex: 1 1 16rem; min-inline-size: 0; }
   .o-controls { display: flex; gap: var(--space-control); }
   .o-controls select { min-inline-size: 0; min-block-size: var(--control-size); text-overflow: ellipsis; }
-  .o-status { display: flex; align-items: center; justify-content: space-between; gap: var(--space-control); }
+  .o-status { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-control); }
+  .o-status__actions { display: flex; gap: var(--space-card); }
   .o-status button { background: none; border: none; padding: 0; white-space: nowrap; }
-  .o-status button:hover { text-decoration: underline; }
+  .o-status button:hover:enabled { text-decoration: underline; }
   .c-delete { display: grid; place-items: center; padding: 0; min-inline-size: var(--control-size); }
   .c-delete:hover:enabled { color: var(--bad); border-color: var(--bad); }
   .c-add { color: var(--accent); white-space: nowrap; }
@@ -175,7 +177,10 @@
     </div>
     <div class="o-status hint">
       <span id="saveStatus" role="status">Autosaved in this browser.</span>
-      <button id="resetBtn" type="button">Reset year</button>
+      <div class="o-status__actions">
+        <button id="exportBtn" type="button" class="c-add">Export all years (HTML)</button>
+        <button id="resetBtn" type="button">Reset year</button>
+      </div>
     </div>
     <p id="emptyMessage" hidden></p>
   </section>
@@ -205,7 +210,7 @@
           <label for="stateRate">State income-tax rate (%)</label>
           <input type="number" id="stateRate" min="0" max="100" step="0.1" />
         </div>
-        <div class="empr-cell">
+        <div data-toggle="useEmployer">
           <label for="soloLimit">Solo 401(k) total limit ($/yr)</label>
           <input type="number" id="soloLimit" min="0" step="500" aria-describedby="limitNote" />
           <span id="limitNote" class="hint"></span>
@@ -261,7 +266,14 @@
     { name: "Q4", period: "Sep 1 – Dec 31", due: "Payment due ~Jan 15" }
   ];
 
-  const FIELDS = ["income", "emp401k", "empr401k", "irsPaid", "statePaid"];
+  const QUARTER_INPUTS = [
+    { key: "income", label: "Net SE profit" },
+    { key: "emp401k", label: "Employee 401(k)", toggle: "useEmployee" },
+    { key: "empr401k", label: "Employer 401(k)", toggle: "useEmployer" },
+    { key: "irsPaid", label: "IRS payment made" },
+    { key: "statePaid", label: "State payment made" }
+  ];
+  const FIELDS = QUARTER_INPUTS.map(field => field.key);
   const SETTINGS = ["fedRate", "stateRate", "soloLimit"];
   const TOGGLES = ["useEmployee", "useEmployer"];
 
@@ -415,33 +427,23 @@
 
   // ---- Rendering -----------------------------------------------------------
 
-  function buildQuarters() {
-    var container = byId("quarters");
-    container.innerHTML = "";
-    QUARTERS.forEach(function (meta, i) {
-      var card = document.createElement("section");
-      card.className = "card";
-      card.innerHTML =
-        '<div class="quarter-head">' +
-          '<h2>' + meta.name + ' &middot; <span style="color:var(--muted);font-weight:400">' + meta.period + '</span></h2>' +
-          '<span class="due-date" id="due-' + i + '"></span>' +
-        '</div>' +
-        '<div class="quarter">' +
-          '<div>' +
-            '<div class="section-label">This quarter</div>' +
-            '<div class="inputs">' +
-              field(i, "income", "Net SE profit") +
-              field(i, "emp401k", "Employee 401(k)", "emp-cell") +
-              field(i, "empr401k", "Employer 401(k)", "empr-cell") +
-              field(i, "irsPaid", "IRS payment made") +
-              field(i, "statePaid", "State payment made") +
-            '</div>' +
-          '</div>' +
-          '<div class="results" id="results-' + i + '"></div>' +
-        '</div>';
-      container.appendChild(card);
-    });
+  function quarterInputs(i) {
+    return QUARTER_INPUTS.map(({ key, label, toggle }) => `
+      <div data-toggle="${toggle || ""}"><label for="${key}-${i}">${label}</label>
+        <input type="number" step="0.01" id="${key}-${i}" /></div>`).join("");
+  }
 
+  function buildQuarters() {
+    byId("quarters").innerHTML = QUARTERS.map(({ name, period }, i) => `
+      <section class="card">
+        <div class="quarter-head">
+          <h2>${name} &middot; <span>${period}</span></h2><span class="due-date" id="due-${i}"></span>
+        </div>
+        <div class="quarter">
+          <div><div class="section-label">This quarter</div><div class="inputs">${quarterInputs(i)}</div></div>
+          <div class="results" id="results-${i}"></div>
+        </div>
+      </section>`).join("");
     QUARTERS.forEach((meta, i) => {
       FIELDS.forEach(key => {
         const input = byId(key + "-" + i);
@@ -452,14 +454,6 @@
         });
       });
     });
-  }
-
-  function field(i, key, labelText, extraClass) {
-    var cls = extraClass ? ' class="' + extraClass + '"' : "";
-    return '<div' + cls + '>' +
-      '<label for="' + key + '-' + i + '">' + labelText + '</label>' +
-      '<input type="number" step="0.01" id="' + key + '-' + i + '" />' +
-    '</div>';
   }
 
   function syncInputsFromState(state, year) {
@@ -474,11 +468,8 @@
   }
 
   function applyToggles(state) {
-    document.querySelectorAll(".emp-cell").forEach(function (el) {
-      el.classList.toggle("hidden", !state.useEmployee);
-    });
-    document.querySelectorAll(".empr-cell").forEach(function (el) {
-      el.classList.toggle("hidden", !state.useEmployer);
+    TOGGLES.forEach(key => {
+      document.querySelectorAll('[data-toggle="' + key + '"]').forEach(el => el.classList.toggle("hidden", !state[key]));
     });
   }
 
@@ -500,91 +491,51 @@
     return { core: core, ss: ss, medicare: medicare, addl: 0, half: half, base: base };
   }
 
-  function recalc(state) {
-    var fedRate = state.fedRate / 100;
-    var stateRate = state.stateRate / 100;
-
-    var cumIncome = 0, cumEmp = 0, cumEmpr = 0;
-    var priorIrs = 0, priorState = 0;
-    var last = null;
-
-    state.quarters.forEach(function (q, i) {
+  // Each year's calculation starts with fresh balances, independent of the displayed year.
+  function calculateYear(state) {
+    let cumIncome = 0, cumEmp = 0, cumEmpr = 0, irsPaid = 0, statePaid = 0;
+    const quarters = state.quarters.map(q => {
       cumIncome += q.income;
       if (state.useEmployee) cumEmp += q.emp401k;
       if (state.useEmployer) cumEmpr += q.empr401k;
-
-      var contrib = cumEmp + cumEmpr;
-      var se = seTaxFor(cumIncome);
-
-      // Max allowed employer (profit-sharing) contribution, cumulative:
-      // 20% of net earnings (net profit − ½ SE tax), capped by the overall
-      // §415(c) limit less any employee elective deferrals.
-      var netEarnings = Math.max(0, cumIncome - se.half);
-      var employeeDeferrals = state.useEmployee ? cumEmp : 0;
-      var maxEmployer = Math.max(0, Math.min(
-        EMPLOYER_RATE * netEarnings,
-        state.soloLimit - employeeDeferrals
-      ));
-
-      // Income-tax base: net profit, less half of SE tax, less 401(k) contributions.
-      // Other income (W-2 wages) is excluded — it is taxed via paycheck withholding,
-      // and here only feeds the SS wage-base and additional-Medicare caps.
-      var taxable = Math.max(0, cumIncome - se.half - contrib);
-
-      var fedIncomeTax = taxable * fedRate;
-      var fedOwed = fedIncomeTax + se.core + se.addl;  // income tax + SE tax + add'l Medicare
-      var stateOwed = taxable * stateRate;             // state: income tax only, no SE tax
-
-      var fedDue = fedOwed - priorIrs;
-      var stateDue = stateOwed - priorState;
-
-      renderResults(state, i, {
-        cumIncome: cumIncome,
-        contrib: contrib,
-        cumEmpr: cumEmpr,
-        maxEmployer: maxEmployer,
-        seTax: se.core,
-        addlMedicare: se.addl,
-        halfSe: se.half,
-        taxable: taxable,
-        fedIncomeTax: fedIncomeTax,
-        fedOwed: fedOwed,
-        stateOwed: stateOwed,
-        priorIrs: priorIrs,
-        priorState: priorState,
-        fedDue: fedDue,
-        stateDue: stateDue
-      });
-
-      priorIrs += q.irsPaid;
-      priorState += q.statePaid;
-
-      last = { taxable: taxable, seTax: se.core, addlMedicare: se.addl,
-               fedIncomeTax: fedIncomeTax, fedOwed: fedOwed, stateOwed: stateOwed,
-               contrib: contrib, cumEmpr: cumEmpr, maxEmployer: maxEmployer };
+      const contrib = cumEmp + cumEmpr;
+      const se = seTaxFor(cumIncome);
+      // Profit sharing is capped by the annual limit less employee deferrals.
+      const netEarnings = Math.max(0, cumIncome - se.half);
+      const maxEmployer = Math.max(0, Math.min(EMPLOYER_RATE * netEarnings, state.soloLimit - cumEmp));
+      const taxable = Math.max(0, cumIncome - se.half - contrib);
+      const fedIncomeTax = taxable * (state.fedRate / 100);
+      const fedOwed = fedIncomeTax + se.core + se.addl;
+      const stateOwed = taxable * (state.stateRate / 100);
+      // Current payments count toward the year-end balance, not this quarter's recommendation.
+      const priorIrs = irsPaid, priorState = statePaid;
+      irsPaid += q.irsPaid;
+      statePaid += q.statePaid;
+      return {
+        cumIncome, contrib, cumEmpr, maxEmployer, taxable, fedIncomeTax, fedOwed, stateOwed, priorIrs, priorState,
+        seTax: se.core, addlMedicare: se.addl, halfSe: se.half,
+        fedDue: fedOwed - priorIrs, stateDue: stateOwed - priorState
+      };
     });
+    const last = quarters[quarters.length - 1];
+    return { quarters, totals: { ...last, irsPaid, statePaid,
+      fedRemaining: last.fedOwed - irsPaid, stateRemaining: last.stateOwed - statePaid } };
+  }
 
-    renderSummary(state, {
-      cumIncome: cumIncome,
-      totalContrib: last.contrib,
-      totalTaxable: last.taxable,
-      totalSeTax: last.seTax,
-      totalAddlMedicare: last.addlMedicare,
-      totalFedIncomeTax: last.fedIncomeTax,
-      totalFedOwed: last.fedOwed,
-      totalStateOwed: last.stateOwed,
-      totalIrsPaid: priorIrs,
-      totalStatePaid: priorState,
-      maxEmployer: last.maxEmployer,
-      totalEmployer: last.cumEmpr
-    });
+  function recalc(state) {
+    const { quarters, totals } = calculateYear(state);
+    quarters.forEach((result, i) => renderResults(state, i, result));
+    byId("summary").innerHTML = summaryHtml(state, totals);
+  }
+
+  function payment(amount) {
+    return amount < -0.5 ? money0(Math.abs(amount)) + " overpaid" : money0(amount);
   }
 
   function dueRow(label, value) {
     var cls = value > 0.5 ? "pos" : (value < -0.5 ? "credit" : "");
-    var display = value < -0.5 ? money0(Math.abs(value)) + " overpaid" : money0(value);
     return '<div class="result-row"><span class="lbl">' + label + '</span>' +
-      '<span class="val due ' + cls + '">' + display + '</span></div>';
+      '<span class="val due ' + cls + '">' + payment(value) + '</span></div>';
   }
 
   function row(label, value, strong) {
@@ -630,35 +581,82 @@
       dueRow("Recommended payment", r.stateDue);
   }
 
-  function renderSummary(state, s) {
-    var el = byId("summary");
-    var fedRemaining = s.totalFedOwed - s.totalIrsPaid;
-    var stateRemaining = s.totalStateOwed - s.totalStatePaid;
+  function summaryHtml(state, s) {
     function stat(k, v, cls) {
       return '<div class="stat"><div class="k">' + k + '</div><div class="v ' + (cls || "") + '">' + v + '</div></div>';
     }
     function remCls(v) { return v > 0.5 ? "pos" : (v < -0.5 ? "credit" : ""); }
-    function remVal(v) { return v < -0.5 ? money0(Math.abs(v)) + " overpaid" : money0(v); }
-
-    var employerStat = state.useEmployer
-      ? stat("Max employer 401(k)", money(s.maxEmployer),
-             s.totalEmployer > s.maxEmployer + 0.5 ? "pos" : "")
-      : "";
-    el.innerHTML =
-      stat("Total net SE profit", money(s.cumIncome)) +
-      stat("Total 401(k)", money(s.totalContrib)) +
-      employerStat +
-      stat("Total taxable", money(s.totalTaxable)) +
-      stat("Self-employment tax", money(s.totalSeTax)) +
-      (s.totalAddlMedicare > 0.004 ? stat("Additional Medicare", money(s.totalAddlMedicare)) : "") +
-      stat("Federal income tax", money(s.totalFedIncomeTax)) +
-      stat("Federal owed (total)", money(s.totalFedOwed)) +
-      stat("Federal paid", money(s.totalIrsPaid)) +
-      stat("Federal remaining", remVal(fedRemaining), remCls(fedRemaining)) +
-      stat("State owed", money(s.totalStateOwed)) +
-      stat("State paid", money(s.totalStatePaid)) +
-      stat("State remaining", remVal(stateRemaining), remCls(stateRemaining));
+    const over = s.cumEmpr > s.maxEmployer + 0.5;
+    return stat("Total net SE profit", money(s.cumIncome)) + stat("Total 401(k)", money(s.contrib)) +
+      (state.useEmployer ? stat("Max employer 401(k)", money(s.maxEmployer), over ? "pos" : "") : "") +
+      stat("Total taxable", money(s.taxable)) + stat("Self-employment tax", money(s.seTax)) +
+      (s.addlMedicare > 0.004 ? stat("Additional Medicare", money(s.addlMedicare)) : "") +
+      stat("Federal income tax", money(s.fedIncomeTax)) + stat("Federal owed (total)", money(s.fedOwed)) +
+      stat("Federal paid", money(s.irsPaid)) + stat("Federal remaining", payment(s.fedRemaining), remCls(s.fedRemaining)) +
+      stat("State owed", money(s.stateOwed)) + stat("State paid", money(s.statePaid)) +
+      stat("State remaining", payment(s.stateRemaining), remCls(s.stateRemaining));
   }
+
+  // ---- Standalone report --------------------------------------------------
+  const reportStyles = `
+    body{font:14px/1.45 system-ui,sans-serif;color:#162e46;background:#eff4f8;max-width:64rem;margin:auto;padding:2%}
+    header,section{background:white;padding:3%;border-radius:12px;margin-bottom:1.4rem;overflow-wrap:anywhere}
+    header{border-top:5px solid #087b78}h1,h2,h3,p{margin:0 0 .7em}h1{font-size:2rem}
+    small,h3{font-size:.86em;text-transform:uppercase;letter-spacing:.09em;color:#076964;font-weight:700}
+    .identity{float:right;max-width:55%;text-align:right}p,.k,.identity{color:#496077}
+    .scroll{overflow:auto}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+    th,td{text-align:right;padding:.55em;border-bottom:1px solid #d7e1e8;min-width:7em}
+    th:first-child{text-align:left}thead,.stat{background:#eff5f8}thead th{color:#36526a}
+    .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(10rem,1fr));gap:.6em}
+    .stat{padding:.7em;border-radius:6px}.k{font-size:.9em}.v{font-weight:650;font-size:1.14em}
+    .credit{color:#076964}.pos{color:#934311}h3{margin-top:1.4em}
+    @page{margin:12mm}
+    @media print{
+      body{font-size:9pt;background:white;padding:0}header,section{padding:1em 0;margin:0}
+      .scroll{overflow:visible}.stats{grid-template-columns:repeat(3,1fr)}.stat{border:1px solid #d7e1e8}
+      section,tr,.stat{break-inside:avoid}section+section{break-before:page}th,td{min-width:0;padding:.4em}
+    }`;
+
+  function reportRow(label, values) {
+    return `<tr><th scope="row">${label}</th>${values.map(value => `<td>${value}</td>`).join("")}</tr>`;
+  }
+
+  function yearReport({ year, state, quarters, totals }, name) {
+    const entries = QUARTER_INPUTS.map(({ key, label, toggle }) =>
+      reportRow(label, state.quarters.map(q => toggle && !state[toggle] ? "Off" : money(q[key]))));
+    return `<section aria-labelledby="y${year}"><div class="identity">${name}</div><h2 id="y${year}">Tax year ${year}</h2>
+      <p>Federal rate ${state.fedRate}% · State rate ${state.stateRate}% · Solo 401(k) limit ${money(state.soloLimit)}</p>
+      <div class="scroll"><table aria-label="Quarterly details"><thead><tr><th>Quarterly details</th>
+      ${QUARTERS.map(q => `<th>${q.name}</th>`).join("")}</tr></thead><tbody>${entries.join("")}
+      ${reportRow("Recommended IRS payment", quarters.map(q => payment(q.fedDue)))}
+      ${reportRow("Recommended state payment", quarters.map(q => payment(q.stateDue)))}
+      </tbody></table></div><h3>Year summary</h3><div class="stats">${summaryHtml(state, totals)}</div></section>`;
+  }
+
+  function businessReport(business) {
+    const name = business.name.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+    const years = Object.entries(business.years).sort(([a], [b]) => a - b)
+      .map(([year, state]) => ({ year, state, ...calculateYear(state) }));
+    const overview = years.map(({ year, totals: t }) => reportRow(year,
+      [money(t.cumIncome), money(t.taxable), payment(t.fedRemaining), payment(t.stateRemaining)]));
+    return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+      <title>Estimated tax payments - ${name}</title><style>${reportStyles}</style><body>
+      <header><small>Estimated tax payments</small><h1>${name}</h1><h2 id="overview">Annual overview</h2>
+      <div class="scroll"><table aria-labelledby="overview"><thead><tr><th>Year</th><th>Net SE profit</th>
+      <th>Taxable income</th><th>Federal remaining</th><th>State remaining</th></tr></thead>
+      <tbody>${overview.join("")}</tbody></table></div></header>
+      ${years.map(data => yearReport(data, name)).join("")}</body></html>`;
+  }
+
+  byId("exportBtn").onclick = () => {
+    const business = activeBusiness();
+    const filename = business.name.replace(/[^\p{L}\p{N}_-]+/gu, "-").replace(/^-+|-+$/g, "") || "business";
+    const link = document.createElement("a");
+    link.download = "estimated-tax-" + filename + "-all-years.html";
+    link.href = URL.createObjectURL(new Blob([businessReport(business)], { type: "text/html;charset=utf-8" }));
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  };
 
   // ---- Business and year selection ----------------------------------------
 
@@ -676,6 +674,7 @@
     fillSelect(byId("year"), years, business?.year, "No years");
     byId("addYear").disabled = byId("deleteBusiness").disabled = !business;
     byId("deleteYear").disabled = byId("resetBtn").disabled = !years.length;
+    byId("exportBtn").disabled = !years.length;
     byId("calculator").hidden = !years.length;
     byId("emptyMessage").hidden = !!years.length;
     if (!years.length) {

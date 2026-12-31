@@ -16,6 +16,17 @@ const business = page => page.getByRole("combobox", { name: "Business" });
 const year = page => page.getByRole("combobox", { name: "Tax year" });
 const profit = page => page.getByLabel("Net SE profit").first();
 const button = (scope, name) => scope.getByRole("button", { name, exact: true });
+const exportButton = page => button(page, "Export all years (HTML)");
+
+async function downloadReport(page, testInfo) {
+  await expect(exportButton(page)).toBeEnabled();
+  const [download] = await Promise.all([page.waitForEvent("download"), exportButton(page).click()]);
+  const path = testInfo.outputPath("report.html");
+  await download.saveAs(path);
+  const report = await page.context().newPage();
+  await report.goto(pathToFileURL(path).href);
+  return { filename: download.suggestedFilename(), report };
+}
 
 async function submitAction(page, action, value) {
   await button(page, action).click();
@@ -139,6 +150,89 @@ it.describe("Estimated Tax Payment Calculator", () => {
       await expect(other.getByRole("status")).toContainText(/another tab/i);
       await other.reload();
       await expect(profit(other)).toHaveValue("2170");
+    });
+  });
+
+  it.describe("HTML report", () => {
+    it("should download every year of just the selected business without changing the open year", async ({ page }, testInfo) => {
+      // Arrange
+      await seedStorage(page, "estTaxCalc.v3", JSON.stringify(legacy));
+      await page.goto(calculator);
+      await submitAction(page, "Add year", "2024");
+      await profit(page).fill("-300.25");
+      await page.getByLabel("IRS payment made").first().fill("71");
+      await submitAction(page, "Add business", "Other");
+      await profit(page).fill("999888");
+      await business(page).selectOption("Default");
+      const before = await page.evaluate(() => localStorage.getItem("estTaxCalc.v4"));
+
+      // Act
+      const { filename, report } = await downloadReport(page, testInfo);
+
+      // Assert
+      expect(filename).toBe("estimated-tax-Default-all-years.html");
+      await expect(report.getByRole("heading", { name: "Default", exact: true })).toBeVisible();
+      await expect(report.getByRole("heading", { name: /^Tax year / })).toHaveText(["Tax year 2024", "Tax year 2026"]);
+      const overview = report.getByRole("table", { name: "Annual overview" });
+      await expect(overview.getByRole("row")).toHaveCount(3);
+      await expect(overview.getByRole("row").last()).toContainText("$25,701.00");
+      await expect(report.locator("body")).not.toContainText("Other");
+      await expect(report.locator("body")).not.toContainText("999,888");
+      const firstYear = report.getByRole("region", { name: "Tax year 2024" });
+      await expect(firstYear).toContainText("-$300.25");
+      await expect(firstYear).toContainText("$71 overpaid");
+      const lastYear = report.getByRole("region", { name: "Tax year 2026" });
+      await expect(lastYear).toContainText("27.5%");
+      await expect(lastYear).toContainText("6.2%");
+      await expect(lastYear).toContainText("$65,000.00");
+      await expect(lastYear.getByRole("row", { name: /Net SE profit/ }).getByRole("cell")).toHaveText(
+        ["$11,200.75", "$8,400.00", "-$500.00", "$6,600.25"]
+      );
+      for (const amount of ["$1,150.00", "$312.00", "$610.00", "$3,957", "$235", "$3,103.00", "$4,777.06",
+        "$20,782.28", "$3,631.44", "$5,715.13", "$9,346.56", "$7,090.00", "$2,257", "$1,288.50", "$1,369.00", "$80 overpaid"]) {
+        await expect(lastYear).toContainText(amount);
+      }
+      await expect(year(page)).toHaveValue("2024");
+      await expect(profit(page)).toHaveValue("-300.25");
+      await expect(page.locator("#summary")).toContainText("$71 overpaid");
+      expect(await page.evaluate(() => localStorage.getItem("estTaxCalc.v4"))).toBe(before);
+    });
+
+    it("should render the name as text and exclude disabled contributions when opening a single-year report", async ({ page }, testInfo) => {
+      // Arrange
+      const name = 'Studio <b>East</b> & "Café" / West';
+      await page.goto(calculator);
+      await submitAction(page, "Add business", name);
+      await page.getByLabel("Include employee").check();
+      await page.getByLabel("Employee 401(k)", { exact: true }).first().fill("200");
+      await page.getByLabel("Include employee").uncheck();
+
+      // Act
+      const { filename, report } = await downloadReport(page, testInfo);
+
+      // Assert
+      expect(filename).toMatch(/^estimated-tax-[^/:*?"<>|\\]+-all-years\.html$/);
+      await expect(report.getByRole("heading", { name, exact: true })).toBeVisible();
+      await expect(report.locator("script, b, link, iframe, img")).toHaveCount(0);
+      await expect(report.getByRole("heading", { name: /^Tax year / })).toHaveText(["Tax year 2030"]);
+      await expect(report.locator("body")).not.toContainText("$200.00");
+      await report.emulateMedia({ media: "print" });
+      await expect(report.getByText("Tax year 2030", { exact: true })).toBeVisible();
+    });
+
+    it("should disable download when the selected business or its last year has been deleted", async ({ page }) => {
+      // Arrange
+      await page.goto(calculator);
+
+      // Act
+      await submitAction(page, "Delete year", null);
+
+      // Assert
+      await expect(exportButton(page)).toBeDisabled();
+      await submitAction(page, "Delete business", null);
+      await expect(exportButton(page)).toBeDisabled();
+      await submitAction(page, "Add business", "New");
+      await expect(exportButton(page)).toBeEnabled();
     });
   });
 
